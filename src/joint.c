@@ -1154,7 +1154,7 @@ void b2GetJointReaction( b2JointSim* sim, float invTimeStep, float* force, float
 		{
 			b2PrismaticJoint* joint = &sim->prismaticJoint;
 			float perpImpulse = joint->impulse.x;
-			float axialImpulse = joint->motorImpulse + joint->lowerImpulse - joint->upperImpulse;
+			float axialImpulse = joint->springImpulse + joint->motorImpulse + joint->lowerImpulse - joint->upperImpulse;
 			linearImpulse = sqrtf( perpImpulse * perpImpulse + axialImpulse * axialImpulse );
 			angularImpulse = b2AbsFloat( joint->impulse.y );
 		}
@@ -1165,7 +1165,7 @@ void b2GetJointReaction( b2JointSim* sim, float invTimeStep, float* force, float
 			b2RevoluteJoint* joint = &sim->revoluteJoint;
 
 			linearImpulse = b2Length( joint->linearImpulse );
-			angularImpulse = b2AbsFloat( joint->motorImpulse + joint->lowerImpulse - joint->upperImpulse );
+			angularImpulse = b2AbsFloat( joint->springImpulse + joint->motorImpulse + joint->lowerImpulse - joint->upperImpulse );
 		}
 		break;
 

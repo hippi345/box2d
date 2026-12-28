@@ -389,6 +389,108 @@ static int FixedRotationRejectsSpin( void )
 	return 0;
 }
 
+// A spring-loaded revolute hinge with no motor or limits must report joint events from spring torque.
+static int RevoluteJointSpringReaction( void )
+{
+	b2WorldDef worldDef = b2DefaultWorldDef();
+	worldDef.gravity = (b2Vec2){ 0.0f, -10.0f };
+	b2WorldId worldId = b2CreateWorld( &worldDef );
+
+	b2BodyDef groundDef = b2DefaultBodyDef();
+	b2BodyId groundId = b2CreateBody( worldId, &groundDef );
+
+	b2BodyDef bodyDef = b2DefaultBodyDef();
+	bodyDef.type = b2_dynamicBody;
+	bodyDef.position = (b2Pos){ 1.0f, 0.0f };
+	bodyDef.enableSleep = false;
+	b2BodyId bodyId = b2CreateBody( worldId, &bodyDef );
+
+	b2ShapeDef shapeDef = b2DefaultShapeDef();
+	b2Polygon box = b2MakeBox( 1.0f, 0.25f );
+	b2CreatePolygonShape( bodyId, &shapeDef, &box );
+
+	b2RevoluteJointDef jointDef = b2DefaultRevoluteJointDef();
+	jointDef.base.bodyIdA = groundId;
+	jointDef.base.bodyIdB = bodyId;
+	jointDef.base.localFrameA.p = b2Vec2_zero;
+	jointDef.base.localFrameB.p = (b2Vec2){ -1.0f, 0.0f };
+	jointDef.base.forceThreshold = FLT_MAX;
+	jointDef.base.torqueThreshold = 0.01f;
+	jointDef.enableSpring = true;
+	jointDef.hertz = 5.0f;
+	jointDef.dampingRatio = 0.7f;
+	jointDef.targetAngle = 0.0f;
+	jointDef.enableLimit = false;
+	jointDef.enableMotor = false;
+	b2JointId jointId = b2CreateRevoluteJoint( worldId, &jointDef );
+
+	StepScene( worldId, 120 );
+
+	float constraintTorque = b2AbsFloat( b2Joint_GetConstraintTorque( jointId ) );
+	ENSURE( constraintTorque > 1.0f );
+
+	b2JointEvents events = b2World_GetJointEvents( worldId );
+	ENSURE( events.count >= 1 );
+	ENSURE( events.jointEvents[0].jointId.index1 == jointId.index1 );
+
+	b2DestroyWorld( worldId );
+	return 0;
+}
+
+// Vertical prismatic spring suspension must report axial constraint force from the spring impulse.
+static int PrismaticJointSpringForce( void )
+{
+	b2WorldDef worldDef = b2DefaultWorldDef();
+	worldDef.gravity = (b2Vec2){ 0.0f, -10.0f };
+	b2WorldId worldId = b2CreateWorld( &worldDef );
+
+	b2BodyDef groundDef = b2DefaultBodyDef();
+	b2BodyId groundId = b2CreateBody( worldId, &groundDef );
+
+	float rideHeight = 2.0f;
+	b2BodyDef bodyDef = b2DefaultBodyDef();
+	bodyDef.type = b2_dynamicBody;
+	bodyDef.position = (b2Pos){ 0.0f, rideHeight };
+	bodyDef.enableSleep = false;
+	b2BodyId bodyId = b2CreateBody( worldId, &bodyDef );
+
+	b2ShapeDef shapeDef = b2DefaultShapeDef();
+	b2Polygon box = b2MakeBox( 0.5f, 0.5f );
+	b2CreatePolygonShape( bodyId, &shapeDef, &box );
+
+	b2Vec2 axis = { 0.0f, 1.0f };
+	b2PrismaticJointDef jointDef = b2DefaultPrismaticJointDef();
+	jointDef.base.bodyIdA = groundId;
+	jointDef.base.bodyIdB = bodyId;
+	jointDef.base.localFrameA.p = b2Vec2_zero;
+	jointDef.base.localFrameA.q = b2MakeRotFromUnitVector( axis );
+	jointDef.base.localFrameB.p = b2Body_GetLocalPoint( bodyId, (b2Pos){ 0.0f, 0.0f } );
+	jointDef.base.localFrameB.q = b2MakeRotFromUnitVector( axis );
+	jointDef.base.forceThreshold = 0.01f;
+	jointDef.base.torqueThreshold = FLT_MAX;
+	jointDef.enableSpring = true;
+	jointDef.hertz = 30.0f;
+	jointDef.dampingRatio = 0.7f;
+	jointDef.targetTranslation = rideHeight;
+	jointDef.enableLimit = false;
+	jointDef.enableMotor = false;
+	b2JointId jointId = b2CreatePrismaticJoint( worldId, &jointDef );
+
+	StepScene( worldId, 180 );
+
+	float mass = b2Body_GetMass( bodyId );
+	float weight = mass * 10.0f;
+	b2Vec2 constraintForce = b2Joint_GetConstraintForce( jointId );
+	float axialForce = b2Dot( constraintForce, axis );
+	ENSURE( b2AbsFloat( axialForce ) > 0.5f * weight );
+
+	b2JointEvents events = b2World_GetJointEvents( worldId );
+	ENSURE( events.count >= 1 );
+
+	b2DestroyWorld( worldId );
+	return 0;
+}
+
 // The body cannot turn toward the target rotation, so the target center must use the current one
 static int FixedRotationTargetTransform( void )
 {
@@ -432,6 +534,8 @@ int JointTest( void )
 	RUN_SUBTEST( FixedRotationMassData );
 	RUN_SUBTEST( FixedRotationRejectsSpin );
 	RUN_SUBTEST( FixedRotationTargetTransform );
+	RUN_SUBTEST( RevoluteJointSpringReaction );
+	RUN_SUBTEST( PrismaticJointSpringForce );
 
 	return 0;
 }
